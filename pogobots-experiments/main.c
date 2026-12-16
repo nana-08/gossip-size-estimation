@@ -18,7 +18,7 @@
  * PHOTO START
  * comment #define PHOTO_START ==> pogobot runs immediately
  */
-// #define PHOTO_START
+#define PHOTO_START
 // #define PHOTO_STOP
 #define LIGHT_THRESHOLD 50
 
@@ -48,7 +48,7 @@
 /**
  * DIFFUSION
  */
-#define KAPPA 0.8f
+#define KAPPA 0.1f
 
 /**
  * SOURCE INITIALIZATION
@@ -70,6 +70,16 @@
 #define TUMBLE 1
 
 #define DEBUG 0 // 0 only concentration logs, 1 communication debug, 2 movement debug, 3 source debug
+
+/**
+ * LED DISPLAY
+ * LED_DIGITS:   estimation 1/concentration shown as digits (tens on HEAD, units on BACK)
+ * LED_GRADIENT: HEAD only, blue (concentration 0) -> red (concentration 1), same colormap as the simulations
+ */
+#define LED_DIGITS 0
+#define LED_GRADIENT 1
+#define LED_MODE LED_GRADIENT
+#define LED_MAX 255  // max LED intensity
 
 // nevermind
 #define NB_MSG_TO_SEND 100
@@ -111,19 +121,21 @@ typedef struct connecting_robot {
 
 
 #define PRECISION 10000 // conversion float<->int (ex.: 100 is 2 decimals) -- note: when sending/receiving, payload is a list of *bytes*
-#define NB_DIGIT log_10(PRECISION)
+#define NB_DIGIT nb_digits(PRECISION)
 void send_message(uint8_t msg_type, int hello_msg_id, int recipient_id, int partner_msg_id, int my_id, uint8_t probe_attempt, float concentration_value, int source_id, int source_number);
 int float_get_decimal_part ( float value );
 int float_get_integer_part ( float value );
 void float_get_decimal_part_string(float value, char *res);
-void clear_connecting_neighbour(connecting_robot *robot);
-int log_10( int power_of_ten );
+void clear_connecting_neighbor(connecting_robot *robot);
+int nb_digits( int power_of_ten );
 int round_float(const float d);
 void set_rgb_colors(float concentration);
+void set_rgb_colors_gradient(float concentration);
+float approx_log10(float x);
 
 
-// power_of_ten can only be 1, 10, 100, 1000... etc
-int log_10(int power_of_ten){
+// number of digits of a power of ten (ex.: nb_digits(10000) = 4) -- power_of_ten can only be 1, 10, 100, 1000... etc
+int nb_digits(int power_of_ten){
     int pw = 0;
     int i = 1;
     while (i < power_of_ten){
@@ -161,141 +173,87 @@ int float_get_integer_part ( float value )
 	return (int)value;
 }
 
+// log10 for x >= 1 (no libm on the robot): range reduction + atanh series, error ~1e-5
+float approx_log10(float x){
+	int k = 0;
+	while (x >= 2.0f){
+		x *= 0.5f;
+		k++;
+	}
+	float y = (x - 1.0f) / (x + 1.0f);
+	float y2 = y*y;
+	float ln = 2.0f*y*(1.0f + y2/3.0f + y2*y2/5.0f + y2*y2*y2/7.0f);
+	return (ln + k*0.69314718f) * 0.43429448f;
+}
+
+void set_rgb_colors_gradient(float concentration){
+	// HEAD only: blue -> cyan -> green -> yellow -> orange -> red
+	// same mapping as rgb_color() in simulations/python_swarm_simulation/sim_diffusion.py
+	if (concentration < 0.0f) concentration = 0.0f;
+	if (concentration > 1.0f) concentration = 1.0f;
+
+	float v = approx_log10(1.0f + 50.0f*concentration);
+	float r = 0.0f, g = 0.0f, b = 0.0f;
+
+	if (v < 0.2f){			// blue -> cyan
+		g = v / 0.2f;
+		b = 1.0f;
+	} else if (v < 0.4f){	// cyan -> green
+		g = 1.0f;
+		b = 1.0f - (v - 0.2f) / 0.2f;
+	} else if (v < 0.6f){	// green -> yellow
+		r = (v - 0.4f) / 0.2f;
+		g = 1.0f;
+	} else if (v < 0.8f){	// yellow -> orange
+		r = 1.0f;
+		g = 1.0f - (v - 0.6f) / 0.2f;
+	} else {				// red
+		r = 1.0f;
+	}
+
+	pogobot_led_setColors(round_float(r*LED_MAX), round_float(g*LED_MAX), round_float(b*LED_MAX), 0);
+	pogobot_led_setColors(0, 0, 0, 0);
+}
+
 void set_rgb_colors(float concentration){
+#if LED_MODE == LED_GRADIENT
+	set_rgb_colors_gradient(concentration);
+#else
 	// concentration is between 0 and 1
-	// goal: convert the concentration value into a rgb color
-	// from 1 to 100
-	// tens: HEAD 
-	// units: BACK
-	// 0: black, 10(0): blue, 9(0): baby blue, 8(0): cyan, 7(0): mint, 6(0): green, 5(0): yellow, 4(0): orange, 3(0): baby pink, 2(0): magenta, 1(0): red
-	int blue[3] =       {0,0,25};
-	int baby_blue[3] =  {6,6,25};
-	int cyan[3] =       {0,25,25};
-	int mint[3] = 		{6,25,6};
-    int green[3] =      {0,25,0};
-    int yellow[3] =     {12,6,0};
-    int orange[3] =     {25,6,0};
-    int baby_pink[3] = 	{12,3,12};
-	int magenta[3] =    {25,0,25};
-	int red[3] =        {25,0,0};
-    
+	// goal: convert the estimation 1/concentration into rgb colors
+	// tens: HEAD (LED 3), units: BACK (LED 0)
+	// digit -> color: 0 black, 1 red, 2 magenta, 3 baby pink, 4 orange,
+	//                 5 yellow, 6 green, 7 mint, 8 cyan, 9 baby blue
+	// HEAD is blue when the estimation is >= 100
+	static const uint8_t palette[10][3] = {
+		{ 0,  0,  0},	// 0 black
+		{25,  0,  0},	// 1 red
+		{25,  0, 25},	// 2 magenta
+		{12,  3, 12},	// 3 baby pink
+		{25,  6,  0},	// 4 orange
+		{12,  6,  0},	// 5 yellow
+		{ 0, 25,  0},	// 6 green
+		{ 6, 25,  6},	// 7 mint
+		{ 0, 25, 25},	// 8 cyan
+		{ 6,  6, 25},	// 9 baby blue
+	};
+	static const uint8_t blue[3] = {0, 0, 25};
+
+	// no meaningful estimation yet (concentration 0 => 1/0) or estimation >= 100:
+	// avoid the float->int overflow (undefined behaviour) and out-of-bounds palette access
+	if (concentration < 0.01f) {
+		pogobot_led_setColors(blue[0], blue[1], blue[2], 3);
+		pogobot_led_setColors(0, 0, 0, 0);
+		return;
+	}
 
 	int estimation = round_float(1.0f/concentration);
-	int r_unit, g_unit, b_unit, r_ten, g_ten, b_ten;
+	const uint8_t *unit_color = palette[estimation % 10];
+	const uint8_t *ten_color  = (estimation >= 100) ? blue : palette[estimation / 10];
 
-	// units
-	int unit = estimation%10;
-	if (unit == 0){
-		r_unit = 0;
-		g_unit = 0;
-		b_unit = 0;
-	} 
-	if (unit == 1){
-		r_unit = red[0];
-		g_unit = red[1];
-		b_unit = red[2];
-	}
-	if (unit == 2){
-		r_unit = magenta[0];
-		g_unit = magenta[1];
-		b_unit = magenta[2];
-	}
-	if (unit == 3){
-		r_unit = baby_pink[0];
-		g_unit = baby_pink[1];
-		b_unit = baby_pink[2];
-	}
-	if (unit == 4){
-		r_unit = orange[0];
-		g_unit = orange[1];
-		b_unit = orange[2];
-	}
-	if (unit == 5){
-		r_unit = yellow[0];
-		g_unit = yellow[1];
-		b_unit = yellow[2];
-	}
-	if (unit == 6){
-		r_unit = green[0];
-		g_unit = green[1];
-		b_unit = green[2];
-	}
-	if (unit == 7){
-		r_unit = mint[0];
-		g_unit = mint[1];
-		b_unit = mint[2];
-	}
-	if (unit == 8){
-		r_unit = cyan[0];
-		g_unit = cyan[1];
-		b_unit = cyan[2];
-	}
-	if (unit == 9){
-		r_unit = baby_blue[0];
-		g_unit = baby_blue[1];
-		b_unit = baby_blue[2];
-	}
-
-	// tens
-	int ten = estimation - unit;
-	if (ten == 0){
-		r_ten = 0;
-		g_ten = 0;
-		b_ten = 0;
-	} 
-	if (ten == 10){
-		r_ten = red[0];
-		g_ten = red[1];
-		b_ten = red[2];
-	}
-	if (ten == 20){
-		r_ten = magenta[0];
-		g_ten = magenta[1];
-		b_ten = magenta[2];
-	}
-	if (ten == 30){
-		r_ten = baby_pink[0];
-		g_ten = baby_pink[1];
-		b_ten = baby_pink[2];
-	}
-	if (ten == 40){
-		r_ten = orange[0];
-		g_ten = orange[1];
-		b_ten = orange[2];
-	}
-	if (ten == 50){
-		r_ten = yellow[0];
-		g_ten = yellow[1];
-		b_ten = yellow[2];
-	}
-	if (ten == 60){
-		r_ten = green[0];
-		g_ten = green[1];
-		b_ten = green[2];
-	}
-	if (ten == 70){
-		r_ten = mint[0];
-		g_ten = mint[1];
-		b_ten = mint[2];
-	}
-	if (ten == 80){
-		r_ten = cyan[0];
-		g_ten = cyan[1];
-		b_ten = cyan[2];
-	}
-	if (ten == 90){
-		r_ten = baby_blue[0];
-		g_ten = baby_blue[1];
-		b_ten = baby_blue[2];
-	}
-	if (estimation/100 >= 1) {
-		r_ten = blue[0];
-		g_ten = blue[1];
-		b_ten = blue[2];
-	}
-
-	pogobot_led_setColors(r_ten, g_ten, b_ten, 3);
-	pogobot_led_setColors(r_unit, g_unit, b_unit, 0);
+	pogobot_led_setColors(ten_color[0], ten_color[1], ten_color[2], 3);
+	pogobot_led_setColors(unit_color[0], unit_color[1], unit_color[2], 0);
+#endif
 }
 
 void send_message(uint8_t msg_type, int hello_msg_id, int recipient_id, int partner_msg_id, int my_id, uint8_t probe_attempt, float concentration_value, int source_id, int source_number)
@@ -331,7 +289,7 @@ void send_message(uint8_t msg_type, int hello_msg_id, int recipient_id, int part
 	pogobot_led_setColors( rand()%25, rand()%25, rand()%25, 2);
 }
 
-void clear_connecting_neighbour(connecting_robot *robot){
+void clear_connecting_neighbor(connecting_robot *robot){
 	robot->robot_id = -1;
 	robot->msg_id = 0;
     robot->partner_msg_id = 0;
@@ -339,9 +297,6 @@ void clear_connecting_neighbour(connecting_robot *robot){
 }
 
 
-
-
-// Define the global variables as previously discussed.
 
 int main(void){
 
@@ -370,7 +325,7 @@ int main(void){
 
     // handshake
 	connecting_robot my_partner;
-    clear_connecting_neighbour(&(my_partner));
+    clear_connecting_neighbor(&(my_partner));
 
 	int sending_HELLO = 1;
     int sending_ACK = 0;
@@ -473,10 +428,15 @@ int main(void){
     last_data_fl = pogobot_photosensors_read(1);
     last_data_fr = pogobot_photosensors_read(2);
 
+#ifdef MOVE
+    // start in RUN phase: power the motors now (after the photo start, so robots don't move while waiting)
+    pogobot_motor_power_set(motorR, powerRLB[0]);
+    pogobot_motor_power_set(motorL, powerRLB[1]);
+#endif
 
 
     /**
-     * 
+     *
      * MAIN LOOP
      * 
     */
@@ -572,7 +532,7 @@ int main(void){
         // * - handshaking with a robot whom i have not sent an OK to yet => sending an OK to my_partner.robot_id: sending_OK = 1
         // *
 
-        int send = (rand()%100 <= P_SEND*100);  // percentage
+        int send = (rand()%100 < P_SEND*100);  // percentage
 
         if (sending_HELLO){   
             if (send){
@@ -660,7 +620,7 @@ int main(void){
                 // reading the messages only if i am interested
                 if (sending_HELLO){
                     if (received_message.values.msg_type == HELLO){
-                        // I RECEIVED A VALUE FROM THIS NEIGHBOUR, I WILL SEND BACK ACK
+                        // I RECEIVED A VALUE FROM THIS neighbor, I WILL SEND BACK ACK
 
                         // ------------------- VALID MESSAGE -------------------
 
@@ -700,7 +660,7 @@ int main(void){
                     }
 
                     if (received_message.values.msg_type == ACK && received_message.values.recipient_id == my_id && received_message.values.partner_msg_id == hello_msg_id) {
-                        // I RECEIVED AN ACK FROM THIS NEIGHBOUR, I WILL SEND BACK OK
+                        // I RECEIVED AN ACK FROM THIS neighbor, I WILL SEND BACK OK
 
                         // ------------------- VALID MESSAGE -------------------
 
@@ -742,7 +702,7 @@ int main(void){
 
                 if (sending_ACK){
                     if (received_message.values.msg_type == OK && received_message.values.recipient_id == my_id && received_message.values.hello_msg_id == my_partner.partner_msg_id){
-                        // I RECEIVED AN OK FROM THIS NEIGHBOUR 
+                        // I RECEIVED AN OK FROM THIS neighbor 
 
                         // ------------------- VALID MESSAGE -------------------
 
@@ -752,7 +712,7 @@ int main(void){
                     } 
 
                     if (received_message.values.msg_type == ACK && sender_id == my_partner.robot_id && received_message.values.recipient_id == my_id && received_message.values.partner_msg_id == hello_msg_id) {
-                        // I RECEIVED AN ACK FROM THIS NEIGHBOUR, I WILL SEND BACK OK
+                        // I RECEIVED AN ACK FROM THIS neighbor, I WILL SEND BACK OK
 
                         // ------------------- VALID MESSAGE -------------------                    
                         sending_OK = 1;
@@ -769,7 +729,7 @@ int main(void){
 
                 if (sending_OK){
                     if (received_message.values.msg_type == HELLO){
-                        // I RECEIVED A HELLO FROM THIS NEIGHBOUR: THEY FINISHED THE CONNECTION
+                        // I RECEIVED A HELLO FROM THIS neighbor: THEY FINISHED THE CONNECTION
 
                         // ------------------- VALID MESSAGE -------------------
 
@@ -821,7 +781,7 @@ int main(void){
                 my_partner.partner_msg_id = received_message.values.hello_msg_id;
                 my_partner.concentration_value = received_message.values.concentration_value;
             } else {
-                clear_connecting_neighbour(&(my_partner));
+                clear_connecting_neighbor(&(my_partner));
                 sending_HELLO = 1;
                 sending_ACK = 0;
             }
