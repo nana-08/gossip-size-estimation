@@ -43,7 +43,7 @@ The two scripts take the same arguments, in the same order.
 | 1 | `run_id` | `1` | Run number, appended to the output filename (use 1, 2, 3... for repetitions) |
 | 2 | `topology` | `mobile` | `line`, `annulus`, `hexa-paving` or `mobile` |
 | 3 | `N` | `169` | Number of robots. For `hexa-paving`, use 7, 19, 37, 61, 91, 127, 169... to get a full hexagon |
-| 4 | `kappa` | `0.5` | Fraction of the difference exchanged at each interaction |
+| 4 | `kappa` | `0.5` | ADA: fraction of the difference exchanged at each interaction. PS: fraction of its pair (s, w) a robot sends to the chosen neighbour |
 | 5 | `spot_position` | `center` | Robot that starts with C = 1: `center` or `border` (not used for `annulus`) |
 | 6 | `p_loss` | `0.0` | Probability that a message is lost |
 | 7 | `stop_at_timestep` | `0` | `0`: stop when all robots have the same estimate round(1/C). Otherwise: run exactly this number of timesteps |
