@@ -1,7 +1,7 @@
 # Experiments on Pogobots: protocol
 
 ## Upload code on Pogobots
-How to upload a code on a robot? TODO (wiki)
+Information on how to compile and upload code on Pogobots can be found here: https://github.com/nekonaute/pogobot-sdk/blob/main/Readme.md#install-the-dependencies and https://github.com/nekonaute/pogobot-sdk/blob/main/Readme.md#pogosdk.
 
 ## Run experiments on Pogobots
 
