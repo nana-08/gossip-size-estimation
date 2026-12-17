@@ -26,7 +26,7 @@ except ImportError:  # numba missing: same code, run as plain Python (slower)
 
 
 run_id = sys.argv[1] if len(sys.argv) > 1 else 1
-topology = sys.argv[2] if len(sys.argv) > 2 else "mobile"   # line, annulus, hexa-paving, mobile
+topology = sys.argv[2] if len(sys.argv) > 2 else "mobile"   # line, annulus, hexa, mobile
 N = int(sys.argv[3]) if len(sys.argv) > 3 else 169
 kappa = float(sys.argv[4]) if len(sys.argv) > 4 else 0.5
 spot_position = sys.argv[5] if len(sys.argv) > 5 else "center"  # center, border
@@ -389,7 +389,7 @@ def create_graph(topology, N, spot_position, arena_radius=50.0, seed=None):
         G, positions, spot_id = create_line_graph(N, spot_position)
     elif topology == "annulus":
         G, positions, spot_id = create_ring_graph(N)
-    elif topology == "hexa-paving":
+    elif topology == "hexa":
         G, positions, spot_id = create_hexa_graph(N, spot_position)
     elif topology == "mobile":
         G, positions, spot_id = create_mobile_graph(N, arena_radius, spot_position, seed)

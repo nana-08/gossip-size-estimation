@@ -26,9 +26,9 @@ except ImportError:  # numba missing: same code, run as plain Python (slower)
 
 
 run_id = sys.argv[1] if len(sys.argv) > 1 else 1
-topology = sys.argv[2] if len(sys.argv) > 2 else "mobile"   # line, annulus, hexa-paving, mobile
+topology = sys.argv[2] if len(sys.argv) > 2 else "annulus"   # line, annulus, hexa, mobile
 N = int(sys.argv[3]) if len(sys.argv) > 3 else 169
-kappa = float(sys.argv[4]) if len(sys.argv) > 4 else 0.5
+kappa = float(sys.argv[4]) if len(sys.argv) > 4 else 0.9
 spot_position = sys.argv[5] if len(sys.argv) > 5 else "center"  # center, border
 p_loss = float(sys.argv[6]) if len(sys.argv) > 6 else 0.0
 stop_at_timestep = int(sys.argv[7]) if len(sys.argv) > 7 else 0
@@ -389,7 +389,7 @@ def create_graph(topology, N, spot_position, arena_radius=50.0, seed=None):
         G, positions, spot_id = create_line_graph(N, spot_position)
     elif topology == "annulus":
         G, positions, spot_id = create_ring_graph(N)
-    elif topology == "hexa-paving":
+    elif topology == "hexa":
         G, positions, spot_id = create_hexa_graph(N, spot_position)
     elif topology == "mobile":
         G, positions, spot_id = create_mobile_graph(N, arena_radius, spot_position, seed)
@@ -448,9 +448,9 @@ def run_graph_simulation(topology="line", N=19, kappa=0.5, spot_position="center
         if show:
             plt.ion()
         fig = plt.figure(figsize=(9, 6))
-        title = f"{topology} ({spot_position}), N={N}, κ={kappa}, speed={speed}cm/step"
+        title = f"{topology} ({spot_position}), N={N}, κ={kappa}"
         if topology == "mobile":
-            title += f", $\\rho$ = {rho}"
+            title += f", $\\rho$ = {rho}, speed={speed}cm/step"
         fig.suptitle(title)
         spec = gridspec.GridSpec(1, 2, width_ratios=[4, 1])
         ax = fig.add_subplot(spec[0])

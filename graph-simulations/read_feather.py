@@ -83,7 +83,7 @@ def size2conc(x):
     return 1.0/x
 
 
-topologies = ["line", "annulus", "hexa-paving"] 
+topologies = ["line", "annulus", "hexa"] 
 spot_positions = ["border", "center"]
 product_topo_pos = list(product(topologies, spot_positions))
 product_topo_pos.remove(("annulus","border"))
@@ -94,7 +94,7 @@ def get_topo_config(supmat_topo=False):
     if not supmat_topo:
         cfg.remove(("line","border"))
         cfg.remove(("line","center"))
-        cfg.remove(("hexa-paving","border"))
+        cfg.remove(("hexa","border"))
     return cfg
 
 algos = ["ADA", "PS"]
@@ -117,8 +117,8 @@ TOPO_COLOR_IDX = {
     ("line", "center"): 4,         # reddish purple
     ("line", "border"): 6,         # pink
     ("annulus", "center"): 2,      # green
-    ("hexa-paving", "center"): 3,  # vermilion
-    ("hexa-paving", "border"): 1,  # orange
+    ("hexa", "center"): 3,  # vermilion
+    ("hexa", "border"): 1,  # orange
 }
 
 def topo_colors(topo_config):
@@ -644,7 +644,7 @@ def plot_static_convergence(algo="ADA", N=19, kappa=0.5, p_loss=0.0, stop_timest
     for i, (topo, pos) in enumerate(topo_config):
         if topo == "annulus":
             topo_label = "annulus"  
-        elif topo == "hexa-paving":
+        elif topo == "hexa":
             topo_label = f"hexa-{pos}"
         else :
             topo_label = f"{topo}-{pos}"
@@ -721,7 +721,7 @@ def plot_static_convergence(algo="ADA", N=19, kappa=0.5, p_loss=0.0, stop_timest
         if topo == "annulus":
             axs[i].set_xlabel("Time (s)")
 
-        if (topo, pos) == ("hexa-paving","center"):
+        if (topo, pos) == ("hexa","center"):
             secay = axs[i].secondary_yaxis('right', functions=(conc2size, size2conc))
             secay.set_ylabel('Size estimation')
             # secay.set_yticks([1,2,3,5,19])
@@ -901,7 +901,7 @@ def plot_exchanges_vs_kappa_topo(algo="ADA", kappas=global_kappas, scale_kappa=T
 
     legend_handles = []
     for i, (topo, pos) in enumerate(topo_config):
-        topo_label = "annulus" if topo == "annulus" else f"hexa-{pos}" if topo == "hexa-paving" else f"{topo}-{pos}"
+        topo_label = "annulus" if topo == "annulus" else f"hexa-{pos}" if topo == "hexa" else f"{topo}-{pos}"
         legend_handles.append(Patch(facecolor=palette[i], edgecolor=palette[i], label=topo_label, alpha=0.5))
     axs[1].legend(handles=legend_handles, loc='center left', bbox_to_anchor=(1.02, 0.5))
 
@@ -953,7 +953,7 @@ def plot_exchanges_vs_N_topo(algo="ADA", Ns=Ns, kappas=global_kappas, normalize_
             color = palette[i]
             if topo == "annulus":
                 topo_label = "annulus"  
-            elif topo == "hexa-paving":
+            elif topo == "hexa":
                 topo_label = f"hexa-{pos}"
             else :
                 topo_label = f"{topo}-{pos}"
@@ -1060,7 +1060,7 @@ def plot_exchanges_vs_N_topo(algo="ADA", Ns=Ns, kappas=global_kappas, normalize_
             # best R²
             best_name = max(models, key=models.get)
 
-            if show_nlogn and (topo,pos) == ("hexa-paving","center") and best_name != "O(N log N)":
+            if show_nlogn and (topo,pos) == ("hexa","center") and best_name != "O(N log N)":
                 # print(models)
                 best_name = "O(N log N)"
             best_r2 = models[best_name]
@@ -1331,7 +1331,7 @@ def write_heatmap_tables(df_heatmap, algo, N, topo_config, kappas, p_losses, mea
         lines.append("\\midrule")
 
         for i, (topo, pos) in enumerate(topo_config):
-            topo_label = "annulus" if topo == "annulus" else f"hexa-{pos}" if topo == "hexa-paving" else f"{topo}-{pos}"
+            topo_label = "annulus" if topo == "annulus" else f"hexa-{pos}" if topo == "hexa" else f"{topo}-{pos}"
             df_tp = df_heatmap[(df_heatmap["topo"] == topo) & (df_heatmap["pos"] == pos)].set_index(["kappa", "p_loss"])
             # best kappa per p_loss (as on heatmap)
             best = {}
@@ -1435,7 +1435,7 @@ def plot_heatmap_kappa_ploss(algo="ADA", N=19, kappas=global_kappas, p_losses=p_
         for i, (topo, pos) in enumerate(topo_config):
             if topo == "annulus":
                 topo_label = "annulus"
-            elif topo == "hexa-paving":
+            elif topo == "hexa":
                 topo_label = f"hexa-{pos}"
             else:
                 topo_label = f"{topo}-{pos}"
@@ -1550,7 +1550,7 @@ def plot_dynamic_rho(N=19, algo="ADA", kappas=global_kappas, rhos=rhos, speed=2.
     for (topo, pos) in topo_config:
         if topo == "annulus":
             topo_labels_order.append("annulus")
-        elif topo == "hexa-paving":
+        elif topo == "hexa":
             topo_labels_order.append(f"hexa\n{pos}")
         else:
             topo_labels_order.append(f"{topo}\n{pos}")
@@ -1569,7 +1569,7 @@ def plot_dynamic_rho(N=19, algo="ADA", kappas=global_kappas, rhos=rhos, speed=2.
                     topo_label = f"ρ={rho}"
                 elif topo == "annulus":
                     topo_label = "annulus"
-                elif topo == "hexa-paving":
+                elif topo == "hexa":
                     topo_label = f"hexa\n{pos}"
                 else:
                     topo_label = f"{topo}\n{pos}"
@@ -1723,7 +1723,7 @@ def plot_dynamic_speed(N=19, algo="ADA", kappas=global_kappas, p_losses=[0.0], s
     for (topo, pos) in topo_config:
         if topo == "annulus":
             topo_labels_order.append("annulus")
-        elif topo == "hexa-paving":
+        elif topo == "hexa":
             topo_labels_order.append(f"hexa\n{pos}")
         else:
             topo_labels_order.append(f"{topo}\n{pos}")
@@ -1742,7 +1742,7 @@ def plot_dynamic_speed(N=19, algo="ADA", kappas=global_kappas, p_losses=[0.0], s
                     topo_label = f"s={speed}"
                 elif topo == "annulus":
                     topo_label = "annulus"
-                elif topo == "hexa-paving":
+                elif topo == "hexa":
                     topo_label = f"hexa\n{pos}"
                 else:
                     topo_label = f"{topo}\n{pos}"
@@ -2033,7 +2033,7 @@ def plot_optimal_kappa_topo_ploss(Ns=[19, 169], algos=["ADA", "PS"], kappas=glob
     for (topo, pos) in topo_config:
         if topo == "annulus":
             topo_labels.append("annulus")
-        elif topo == "hexa-paving":
+        elif topo == "hexa":
             topo_labels.append(f"hexa\n{pos}")
         else:
             topo_labels.append(f"{topo}\n{pos}")
@@ -2697,7 +2697,7 @@ def show_legend(supmat_topo=False):
     topo_config = get_topo_config(supmat_topo)
     palette = get_palette(topo_config)
 
-    labels = ["annulus" if topo == "annulus" else f"hexa-{pos}" if topo == "hexa-paving" else f"{topo}-{pos}" for (topo,pos) in topo_config]
+    labels = ["annulus" if topo == "annulus" else f"hexa-{pos}" if topo == "hexa" else f"{topo}-{pos}" for (topo,pos) in topo_config]
     # labels += [f"mobile-ρ = {rho}" for rho in rhos]
     colors = palette
     alpha = 0.8
