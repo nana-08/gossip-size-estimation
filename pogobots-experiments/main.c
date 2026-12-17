@@ -1,26 +1,31 @@
+/**
+ * Tuning Pairwise Gossip for Robot Swarm Self-Counting
+ * Loona Macabre, Nicolas Lobato-Dauzier, Anthony J. Genot, Leo Cazenille, Nathanaël Aubert-Kato, Nicolas Bredeche
+ * 
+ * Implementation of ADA on Pogobots.
+ * 
+ * Define PHOTO_START to start every robot by flashing a light on top of them. If undefined, robots will start directly after run or rc_start.
+ * Define MOVE to enable movement (run and tumble)
+ * Define SOURCE_INIT to automatically choose the source instead of manually. If undefined, you need to define manual_source_id with the id of a robot of your choice. To do so, connect the robot, make connect TTY=/dev/ttyUSBX, > robot_id
+ */
+
+
 #include "pogobot.h"
 #include "time.h"
 
-/** last update: 2026-02-12
- * Diffusion for size estimation in a robot swarm
- * Define PHOTO_START to start every robot by flashing a light
- * Define MOVE to enable movement (run and tumble)
- * Define SOURCE_INIT to automatically choose the source instead of manually
-**/
 
-#define CODENAME "HANDSHAKE V3 - BANSHEE"
-#define BANSHEE_VER 1   // 0, 1 (mode hello when partner says hello), 2 (mode ack when partner says hello)
+#define CODENAME "ADA"
+#define HANDSHAKE_VER 1   // 0, 1 (mode hello when partner says hello), 2 (mode ack when partner says hello)
 
 
 #define FQCY 60 // Hz
 
 /**
  * PHOTO START
- * comment #define PHOTO_START ==> pogobot runs immediately
  */
-#define PHOTO_START
-// #define PHOTO_STOP
-#define LIGHT_THRESHOLD 50
+#define PHOTO_START // start after a light signal, comment if no use
+// #define PHOTO_STOP   // stop after a light signal
+#define LIGHT_THRESHOLD 50  // to be determined experimentally
 
 /**
  * MESSAGES AND HANDSHAKE PROTOCOL
@@ -54,14 +59,13 @@
  * SOURCE INITIALIZATION
  */
 // #define SOURCE_INIT  // comment if manual source init
-#define robot_idA 0x4a2d    //static 0x772c (138), mobile 0x4a2d (194)    // command robot_id on connected pogobot
+#define manual_source_id 0x772c    //static 0x772c (138), mobile 0x4a2d (194)    // command robot_id on connected pogobot
 
 /**
  * MOVEMENT
- * comment #define MOVE ==> no movement
  */
-#define MOVE
-// #define MOTOR_POWER 350     // comment if using mem power (normally the case)
+// #define MOVE     // comment if no movement
+// #define MOTOR_POWER 256     // comment if using memory power
 #define TUMBLE_POWER 256   
 #define TUMBLE_RATE 0.01f   // probability to tumble at each step: mean run = 1/TUMBLE_RATE steps, chose 0.01 to fit average handshake duration!!
 #define MAX_TUMBLE_TIMESTEPS (FQCY*2)   // safety timeout if the target angle is never reached
@@ -339,7 +343,7 @@ int main(void){
     float concentration_value; 
 #ifndef SOURCE_INIT
     concentration_value = 0.0;
-    if (my_id == robot_idA)
+    if (my_id == manual_source_id)
         concentration_value = 1.0;
 #else
     concentration_value = 1.0;
@@ -574,7 +578,7 @@ int main(void){
         
         pogobot_infrared_update();
 
-        if ( ( BANSHEE_VER > 0 ) || !(sending_OK) ) // read FIFO buffer - any message(s)?
+        if ( ( HANDSHAKE_VER > 0 ) || !(sending_OK) ) // read FIFO buffer - any message(s)?
         {
             int nb_msg = 0;
 
@@ -775,7 +779,7 @@ int main(void){
 
         if (finish_connection){
             hello_msg_id++;
-            if (BANSHEE_VER == 2 && sending_OK && msg_wait_step < OK_TIMEOUT){   // V1.2 -- detection of HELLO -> replying ACK
+            if (HANDSHAKE_VER == 2 && sending_OK && msg_wait_step < OK_TIMEOUT){   // V1.2 -- detection of HELLO -> replying ACK
                 sending_HELLO = 0;
                 sending_ACK = 1;
                 my_partner.partner_msg_id = received_message.values.hello_msg_id;
